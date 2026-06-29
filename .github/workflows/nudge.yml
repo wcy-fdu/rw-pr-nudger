@@ -1,0 +1,49 @@
+name: PR Nudge
+
+on:
+  # Every other weekday at 03:00 UTC == 11:00 Asia/Shanghai (UTC+8).
+  schedule:
+    - cron: "0 3 * * 1,3,5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  nudge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run nudger
+        env:
+          GH_TOKEN: ${{ secrets.RW_READ_TOKEN || secrets.GITHUB_TOKEN }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          HTML_OUT: site/index.html
+        run: |
+          mkdir -p site
+          python3 nudge.py
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: nudge
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
